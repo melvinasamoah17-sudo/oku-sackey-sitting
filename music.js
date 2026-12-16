@@ -17,14 +17,15 @@ function filePlayer(src) {
     if (Math.abs(a.volume - to) < .05) { a.volume = to; clearInterval(fade); done && done(); }
   }, 80); };
   return {
-    start() { a.play().then(() => ramp(.55)).catch(() => {}); },
+    // resolves true once sound is really playing, false if the browser blocked it
+    start() { return a.play().then(() => (ramp(.55), true), () => false); },
     stop() { ramp(0, () => a.pause()); },
   };
 }
 
 /* ---------- music played by the browser ---------- */
 function synthPlayer() {
-  let ctx, out, wet, timer, next = 0, bar = 0;
+  let ctx, out, wet, timer, next = 0, bar = 0, active = false;
   const BAR = 7.5;                                           // seconds per chord: slow and calm
   // A minor: Am F C G | Am Dm F E   (each: bass, then three chord notes)
   const SONG = [[45,57,60,64],[41,57,60,65],[48,55,60,64],[43,55,59,62],
@@ -73,24 +74,31 @@ function synthPlayer() {
     while (next < ctx.currentTime + BAR * 1.5) { playBar(bar++, next); next += BAR; }
   }
   return {
-    start() {
+    // resolves true once sound is really playing, false if the browser blocked it
+    async start() {
       if (!ctx) setup();
-      ctx.resume();
+      ctx.resume().catch(() => {});                 // must be called straight from the tap
+      for (let i = 0; i < 12 && ctx.state !== "running"; i++) await new Promise(r => setTimeout(r, 50));
+      if (ctx.state !== "running") return false;
+      if (active) return true;
+      active = true;
       const now = ctx.currentTime;
       out.gain.cancelScheduledValues(now);
       out.gain.setValueAtTime(out.gain.value, now);
       out.gain.linearRampToValueAtTime(.9, now + 3);
       if (next < now) next = now + .1;
       schedule(); clearInterval(timer); timer = setInterval(schedule, 1000);
+      return true;
     },
     stop() {
-      if (!ctx) return;
+      if (!ctx || !active) return;
+      active = false;
       const now = ctx.currentTime;
       out.gain.cancelScheduledValues(now);
       out.gain.setValueAtTime(out.gain.value, now);
       out.gain.linearRampToValueAtTime(0, now + 1.5);
       clearInterval(timer);
-      setTimeout(() => { if (!playing) { ctx.suspend(); next = 0; } }, 1700);
+      setTimeout(() => { if (!active) { ctx.suspend(); next = 0; } }, 1700);
     },
   };
 }
@@ -108,23 +116,21 @@ const show = () => { btn.setAttribute("aria-pressed", playing); btn.classList.to
 show();
 document.body.appendChild(btn);
 
-const start = () => { if (playing) return; playing = true; player.start(); show(); };
-const stop = () => { playing = false; player.stop(); show(); };
-btn.onclick = () => { playing ? stop() : start(); remember(playing); };
+const EVENTS = ["pointerdown", "pointerup", "touchend", "keydown", "click"];
+const disarm = () => EVENTS.forEach(t => removeEventListener(t, onTouch, true));
+// try to play; browsers only allow it on page load in some cases, otherwise on the first tap
+const attempt = () => player.start().then(ok => { if (ok) { playing = true; show(); disarm(); } return ok; });
+const stop = () => { playing = false; disarm(); player.stop(); show(); };
+function onTouch(e) { if (!btn.contains(e.target) && wants()) attempt(); }
 
-window.Music = {
-  // called when the guest presses Enter on the sign-in screen
-  begin() { if (wants()) start(); },
+btn.onclick = () => {
+  if (playing) { stop(); remember(false); return; }
+  remember(true); playing = true; show();           // show it on straight away; corrected if blocked
+  attempt().then(ok => { if (!ok) { playing = false; show(); } });
 };
-// returning guests: start on their first tap, unless they turned it off before
-if (wants()) {
-  const first = e => {
-    if (btn.contains(e.target)) return;
-    if (!document.getElementById("gate")?.classList.contains("hidden")) return;   // new guests: Enter starts it
-    ["click", "keydown", "touchend"].forEach(t => removeEventListener(t, first, true));
-    start();
-  };
-  ["click", "keydown", "touchend"].forEach(t => addEventListener(t, first, true));
-}
+window.Music = { begin() { if (wants()) attempt(); } };
+
+// as soon as the page opens: play if the browser allows it, and otherwise on the very first touch anywhere
+if (wants()) { EVENTS.forEach(t => addEventListener(t, onTouch, true)); attempt(); }
 }
 }
