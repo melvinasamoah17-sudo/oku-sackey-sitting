@@ -21,7 +21,9 @@ const portrait = (p = D) => p.portrait ? `<img src="${esc(p.portrait)}" alt="${e
   : `<div class="ph" style="border:0;height:100%;aspect-ratio:auto"><div class="none">${silhouette}<span>Portrait to come</span></div></div>`;
 const candle = `<div class="candle" aria-hidden="true"><i class="glow"></i><i class="flame"></i><i class="wick"></i><i class="wax"></i></div>`;
 const motes = () => calm ? "" : `<div class="motes" aria-hidden="true">${Array.from({ length: 12 }, (_, k) =>
-  `<i style="left:${(k * 83) % 100}%;animation-delay:-${(k * 1.7).toFixed(1)}s;animation-duration:${14 + (k % 5) * 3}s"></i>`).join("")}</div>`;
+  `<i style="left:${(k * 83) % 100}%;animation-delay:-${(k * 1.7).toFixed(1)}s;animation-duration:${14 + (k % 5) * 3}s"></i>`).join("")}</div>
+  <div class="petals" aria-hidden="true">${Array.from({ length: 9 }, (_, k) =>
+  `<i style="left:${(k * 37 + 5) % 100}%;--s:${.7 + (k % 3) * .25};animation-delay:-${(k * 2.9).toFixed(1)}s;animation-duration:${17 + (k % 4) * 4}s"><b></b></i>`).join("")}</div>`;
 const lifespan = (p = D) => [p.born, p.died].filter(Boolean).map(s => esc(s).replace(/ /g, "&nbsp;")).join(" <b>·</b> ");
 const lifeLines = p => `${lifespan(p) ? `<p class="dates">${lifespan(p)}</p>` : ""}
   ${p.age ? `<p class="age">Age ${esc(p.age)}</p>` : ""}${p.words ? `<p class="words">${esc(p.words)}</p>` : ""}`;
@@ -104,6 +106,7 @@ $("reg").addEventListener("submit", async e => {
   if (!phone) return err("Please enter a valid phone number, e.g. 024 123 4567."), $("f-phone").focus();
   if (!wa) return err("Please enter a valid WhatsApp number."), $("f-wa").focus();
   err("");
+  window.Music?.begin();   // music may only start from a tap, so start it here
   $("f-go").disabled = true; $("f-go").textContent = "Opening…";
   const rec = { type: "visitor", name, phone, whatsapp: wa, at: new Date().toISOString(), funeral: `${ids} (${B.funeral.heading})` };
   if (!(await send(rec))) queue(rec);

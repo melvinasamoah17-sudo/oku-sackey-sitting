@@ -323,3 +323,36 @@ html[data-bg=colour] #reader{background:transparent}
 html[data-bg=colour][data-look=white] .motes i{background:#fff;box-shadow:0 0 10px 3px #ffffffaa}
 @keyframes wash1{0%{transform:translate(0,0) rotate(0) scale(1)}50%{transform:translate(6%,-4%) rotate(12deg) scale(1.1)}100%{transform:translate(-5%,5%) rotate(-10deg) scale(1.05)}}
 @keyframes wash2{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(-7%,4%) rotate(-15deg) scale(1.12)}100%{transform:translate(5%,-6%) rotate(10deg)}}
+
+/* ---------- falling rose petals ---------- */
+.petals{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.petals i{position:absolute;top:-40px;animation:fall linear infinite}
+.petals b{display:block;width:calc(22px * var(--s,1));height:calc(16px * var(--s,1));border-radius:80% 0 80% 0;
+  background:linear-gradient(135deg,#fffaf3,#f1d6cb 55%,#dcb3a6);box-shadow:0 3px 8px #5a3a2a33;opacity:.9;animation:sway 3.6s ease-in-out infinite alternate}
+@keyframes fall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(calc(100vh + 80px)) rotate(320deg)}}
+@keyframes sway{0%{transform:translateX(-14px) rotate(-25deg)}100%{transform:translateX(14px) rotate(35deg)}}
+#gate .petals,#reader .petals{position:fixed}
+
+/* portraits breathe slowly */
+.oval img{animation:breatheImg 16s ease-in-out infinite alternate;transform-origin:50% 40%}
+@keyframes breatheImg{from{transform:scale(1)}to{transform:scale(1.07)}}
+.person{animation:up .9s both}
+.person:nth-child(2){animation-delay:.2s}
+
+/* ---------- music button ---------- */
+.music{position:fixed;right:16px;bottom:16px;z-index:50;display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;
+  border-radius:999px;border:1.5px solid color-mix(in srgb,var(--red) 50%,transparent);background:color-mix(in srgb,var(--paper) 85%,transparent);
+  color:var(--red);font:700 15px var(--sans);cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 8px 24px #0000002a;transition:background .2s,transform .2s}
+.music:hover{transform:translateY(-2px)}
+.music:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.music svg{width:20px;height:20px}
+.music .bars{display:none;gap:3px;align-items:flex-end;height:16px}
+.music .bars b{width:3px;height:100%;background:currentColor;border-radius:1px;transform-origin:bottom;animation:eq 1.4s ease-in-out infinite}
+.music .bars b:nth-child(2){animation-delay:.3s}.music .bars b:nth-child(3){animation-delay:.6s}
+.music.on{background:var(--red);color:#fff;border-color:var(--red)}
+.music.on .bars{display:inline-flex}
+.music.on .note{display:none}
+.music:not(.on){animation:nudge 2.5s ease-in-out 3}
+@keyframes nudge{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--red) 20%,transparent),0 8px 24px #0000002a}}
+@media (prefers-reduced-motion:reduce){.petals{display:none}}
+#top{position:relative;z-index:2}
