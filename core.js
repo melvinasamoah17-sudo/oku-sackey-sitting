@@ -2,6 +2,7 @@
 {
 const B = window.BOOK, PEOPLE = [].concat(B.deceased), D = PEOPLE[0], $ = id => document.getElementById(id);
 if (B.look) document.documentElement.dataset.look = B.look;
+if (B.background) document.documentElement.dataset.bg = B.background;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nameOf = p => `${p.title ? p.title + " " : ""}${p.name}`;
 const names = PEOPLE.map(nameOf);

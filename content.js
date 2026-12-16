@@ -14,6 +14,9 @@ window.BOOK = {
   // Colours. Leave "" for red and black, or choose: "white" (white and gold), "navy" (navy and silver)
   look: "white",
 
+  // Background. Leave "" for plain, or "colour" for a slow, soft moving colour wash
+  background: "colour",
+
   sample: false, // set to true to show a "sample content" note
 
   // The people the gathering is for. One person, or several in a list like this.

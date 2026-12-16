@@ -305,3 +305,21 @@ html[data-look=navy]{
   .motes{display:none}
 }
 .play{position:relative;z-index:3}
+
+/* ---------- colourful moving background: set  background: "colour"  in content.js ---------- */
+html[data-bg=colour] body{background:var(--night)}
+html[data-bg=colour] body::before,html[data-bg=colour] body::after{content:"";position:fixed;inset:-25%;z-index:0;pointer-events:none;filter:blur(60px)}
+html[data-bg=colour] body::before{opacity:.6;animation:wash1 28s ease-in-out infinite alternate;background:
+  radial-gradient(circle at 20% 25%,#e9c46a 0,#e9c46a00 32%),
+  radial-gradient(circle at 80% 20%,#b9a7f2 0,#b9a7f200 30%),
+  radial-gradient(circle at 70% 80%,#8ecae6 0,#8ecae600 32%),
+  radial-gradient(circle at 25% 80%,#f4a6b8 0,#f4a6b800 30%)}
+html[data-bg=colour] body::after{opacity:.45;animation:wash2 36s ease-in-out infinite alternate;background:
+  radial-gradient(circle at 50% 50%,#a8e6cf 0,#a8e6cf00 26%),
+  radial-gradient(circle at 85% 60%,#f6bd8b 0,#f6bd8b00 24%),
+  radial-gradient(circle at 15% 50%,#9fb8f5 0,#9fb8f500 24%)}
+html[data-bg=colour] #gate,html[data-bg=colour] #reader{position:relative;z-index:1}
+html[data-bg=colour] #reader{background:transparent}
+html[data-bg=colour][data-look=white] .motes i{background:#fff;box-shadow:0 0 10px 3px #ffffffaa}
+@keyframes wash1{0%{transform:translate(0,0) rotate(0) scale(1)}50%{transform:translate(6%,-4%) rotate(12deg) scale(1.1)}100%{transform:translate(-5%,5%) rotate(-10deg) scale(1.05)}}
+@keyframes wash2{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(-7%,4%) rotate(-15deg) scale(1.12)}100%{transform:translate(5%,-6%) rotate(10deg)}}
