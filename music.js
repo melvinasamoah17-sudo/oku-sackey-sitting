@@ -1,17 +1,22 @@
 /* Soft background music with an on/off button.
-   If content.js names an audio file (music: "music/song.mp3") that file is played on a loop.
-   Otherwise a slow, quiet piece in A minor is played by the browser itself (no download needed). */
+   content.js  music: ""                       ten quiet pieces played by the browser itself (no download)
+               music: "music/hymn.mp3"         one recording, repeated
+               music: ["music/1.mp3", ...]     several recordings, one after another
+               music: false                    no music
+   While the music is off, the button gently follows the visitor's mouse or finger so it is easy to find. */
 {
 const B = window.BOOK;
 if (B.music !== false) {
 const PREF = "gathering:music";
 const wants = () => { try { return localStorage.getItem(PREF) !== "off" } catch { return true } };
 const remember = on => { try { localStorage.setItem(PREF, on ? "on" : "off") } catch {} };
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- a recorded file ---------- */
-function filePlayer(src) {
-  const a = new Audio(src); a.loop = true; a.preload = "none"; a.volume = 0;
-  let fade;
+/* ---------- recordings ---------- */
+function filePlayer(list) {
+  let i = Math.floor(Math.random() * list.length), fade;
+  const a = new Audio(list[i]); a.preload = "none"; a.volume = 0; a.loop = list.length === 1;
+  a.onended = () => { i = (i + 1) % list.length; a.src = list[i]; a.play().catch(() => {}); };
   const ramp = (to, done) => { clearInterval(fade); fade = setInterval(() => {
     a.volume = Math.max(0, Math.min(1, a.volume + (to > a.volume ? .04 : -.06)));
     if (Math.abs(a.volume - to) < .05) { a.volume = to; clearInterval(fade); done && done(); }
@@ -23,62 +28,123 @@ function filePlayer(src) {
   };
 }
 
-/* ---------- music played by the browser ---------- */
+/* ---------- ten pieces played by the browser ----------
+   Each piece: key (lowest note of the scale), seconds per chord, chords as scale steps (1 = home chord),
+   the instrument for the tune, and the tune: one line per chord of "beat:step" (beats 0–7, step 1–7 of the scale,
+   # = raised, ' = one octave up, , = one octave down). Each piece is played twice, then the next one follows. */
+const PIECES = [
+  { title: "Evening light",     key: 57, bar: 7.5, voice: "piano",
+    chords: [1, 6, 3, 7, 1, 4, 6, 5],
+    tune: ["0:5' 3:3' 5:2' 6:1'", "0:3' 3:1' 6:6", "0:7, 2:3' 4:5' 6:4'", "0:2' 4:7 6:4'",
+           "0:3' 2:2' 4:1' 6:5'", "0:6' 3:4' 6:3'", "0:3' 2:1' 4:3' 6:4'", "0:2' 3:7# 6:2'"] },
+  { title: "Still waters",      key: 50, bar: 8.5, voice: "strings",
+    chords: [1, 4, 7, 3, 6, 4, 5, 1],
+    tune: ["0:1' 4:2'", "0:3' 4:4'", "0:5' 4:4'", "0:3' 4:2'", "0:3' 4:1'", "0:6 4:1'", "0:2' 2:7# 4:6 6:7#", "0:1'"] },
+  { title: "Homeward",          key: 52, bar: 7,   voice: "flute",
+    chords: [1, 3, 4, 1, 6, 3, 4, 5],
+    tune: ["0:5 2:1' 4:2' 6:3'", "0:5' 3:3' 6:2'", "0:1' 2:6 4:1' 6:4'", "0:3' 4:1'",
+           "0:3' 2:4' 4:3' 6:1'", "0:5' 4:3'", "0:4' 2:3' 4:2' 6:1'", "0:7# 4:2' 6:7#"] },
+  { title: "Remembrance",       key: 48, bar: 8,   voice: "piano",
+    chords: [1, 7, 6, 5, 4, 1, 4, 5],
+    tune: ["0:3' 1:2' 2:1' 4:5", "0:7 2:2' 4:4' 6:2'", "0:1' 2:3' 4:6' 6:5'", "0:7# 4:5",
+           "0:6 2:1' 4:4' 6:3'", "0:3' 2:5' 4:3' 6:1'", "0:1' 2:6 4:4 6:6", "0:5 2:7# 4:2' 6:7#"] },
+  { title: "Lanterns",          key: 55, bar: 6.5, voice: "bell",
+    chords: [1, 6, 4, 5, 1, 6, 2, 5],
+    tune: ["0:1'' 2:5' 4:3' 6:5'", "0:3' 2:1' 4:6 6:1'", "0:6 2:1' 4:4' 6:6'", "0:5' 2:7#' 4:2'' 6:7#'",
+           "0:1'' 2:7' 4:5' 6:3'", "0:1' 2:3' 4:6' 6:3'", "0:4' 2:6' 4:2' 6:4'", "0:2' 4:7# 6:5"] },
+  { title: "Quiet hill",        key: 53, bar: 9,   voice: "organ",
+    chords: [1, 4, 1, 5, 6, 4, 1, 5],
+    tune: ["0:5 4:1'", "0:1' 2:6 4:4", "0:3 4:5", "0:7#, 4:2", "0:1 4:3", "0:4 2:6 4:1'", "0:5 2:3 4:2", "0:7#, 4:2"] },
+  { title: "Morning will come", key: 59, bar: 7,   voice: "piano",
+    chords: [1, 3, 7, 4, 6, 3, 4, 5],
+    tune: ["0:1' 2:3' 4:5' 6:3'", "0:3' 2:5' 4:7 6:5'", "0:2' 2:4' 4:7' 6:5'", "0:4' 2:6' 4:1'' 6:6'",
+           "0:3' 4:1'", "0:5' 2:3' 4:2' 6:3'", "0:4' 2:3' 4:1' 6:6", "0:7# 2:2' 4:4' 6:2'"] },
+  { title: "Rest",              key: 57, bar: 8,   voice: "flute",
+    chords: [6, 4, 1, 5, 6, 4, 3, 5],
+    tune: ["0:3' 4:1'", "0:6 2:1' 4:4'", "0:3' 4:5'", "0:2' 4:7#", "0:1' 2:3' 4:6'", "0:4' 4:1'", "0:7 2:5 4:3'", "0:2' 4:7#"] },
+  { title: "Psalm",             key: 50, bar: 8.5, voice: "organ",
+    chords: [1, 6, 4, 5, 1, 4, 5, 1],
+    tune: ["0:1' 2:1' 4:7 6:1'", "0:3' 4:1'", "0:6 2:1' 4:6 6:4", "0:5 4:7#,",
+           "0:1' 2:2' 4:3' 6:1'", "0:4' 2:3' 4:2' 6:1'", "0:7# 2:1' 4:2'", "0:1'"] },
+  { title: "Peace",             key: 52, bar: 8,   voice: "strings",
+    chords: [1, 4, 6, 3, 4, 1, 2, 5],
+    tune: ["0:5' 4:3'", "0:4' 4:1'", "0:1' 4:6", "0:5 4:7", "0:6 4:1'", "0:3' 4:5'", "0:4' 4:2'", "0:7# 4:2'"] },
+];
+
 function synthPlayer() {
-  let ctx, out, wet, timer, next = 0, bar = 0, active = false;
-  const BAR = 7.5;                                           // seconds per chord: slow and calm
-  // A minor: Am F C G | Am Dm F E   (each: bass, then three chord notes)
-  const SONG = [[45,57,60,64],[41,57,60,65],[48,55,60,64],[43,55,59,62],
-                [45,57,60,64],[38,57,62,65],[41,57,60,65],[40,56,59,64]];
-  // a gentle tune over the chords: [beat in the bar (of 8), note]; 0 = rest
-  const TUNE = [[[0,76],[3,72],[5,71],[6,69]],[[0,72],[3,69],[6,65]],[[0,67],[2,72],[4,76],[6,74]],[[0,71],[4,67],[6,74]],
-                [[0,72],[2,71],[4,69],[6,76]],[[0,77],[3,74],[6,72]],[[0,72],[2,69],[4,72],[6,74]],[[0,71],[3,68],[6,71]]];
+  let ctx, out, wet, timer, next = 0, active = false;
+  let piece = Math.floor(Math.random() * PIECES.length), barNo = 0;   // each guest starts on a different piece
+  const MINOR = [0, 2, 3, 5, 7, 8, 10];
   const hz = m => 440 * 2 ** ((m - 69) / 12);
+  // a scale step (1, 2, 3 …, may go past 7) to a note number; sharp = raised a half step (the leading note)
+  const step = (key, s, sharp) => { const i = s - 1; return key + 12 * Math.floor(i / 7) + MINOR[((i % 7) + 7) % 7] + (sharp ? 1 : 0); };
+  // three notes stacked on a scale step; chord 5 uses the raised 7th, which gives minor keys their pull home
+  const chordNotes = (key, s) => [s, s + 2, s + 4].map(x => step(key, x, s === 5 && (x - 1) % 7 === 6));
+  const parse = str => str.trim().split(/\s+/).map(t => {
+    const [b, n] = t.split(":");
+    const m = n && n.match(/^(\d)(#?)([',]*)$/); if (!m) return null;
+    const oct = [...m[3]].reduce((o, c) => o + (c === "'" ? 1 : -1), 0);
+    return { beat: +b, s: +m[1], sharp: !!m[2], oct };
+  }).filter(Boolean);
 
   function setup() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     out = ctx.createGain(); out.gain.value = 0;
     const comp = ctx.createDynamicsCompressor();
     out.connect(comp).connect(ctx.destination);
-    // a hall-like echo made from fading noise
-    const len = ctx.sampleRate * 4.5, imp = ctx.createBuffer(2, len, ctx.sampleRate);
+    const len = ctx.sampleRate * 4.5, imp = ctx.createBuffer(2, len, ctx.sampleRate);   // a hall-like echo
     for (let c = 0; c < 2; c++) { const d = imp.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
     const verb = ctx.createConvolver(); verb.buffer = imp;
     wet = ctx.createGain(); wet.gain.value = .55;
     wet.connect(verb).connect(out);
   }
-  function voice(freq, t, { type = "triangle", peak = .05, attack = 2, hold = BAR - 2, release = 3, cutoff = 1100, detune = 0 }) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+  function tone(freq, t, { type = "triangle", peak = .05, attack = 2, hold = 0, release = 3, cutoff = 1100, detune = 0, vibrato = 0 }) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = t + attack + hold + release + .1;
     o.type = type; o.frequency.value = freq; o.detune.value = detune;
+    if (vibrato) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5; lg.gain.value = vibrato;
+      l.connect(lg).connect(o.detune); l.start(t); l.stop(end); }
     f.type = "lowpass"; f.frequency.value = cutoff;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(peak, t + attack);
     g.gain.setValueAtTime(peak, t + attack + hold);
     g.gain.exponentialRampToValueAtTime(.0001, t + attack + hold + release);
     o.connect(f).connect(g); g.connect(out); g.connect(wet);
-    o.start(t); o.stop(t + attack + hold + release + .1);
+    o.start(t); o.stop(end);
   }
-  function note(freq, t, peak = .07) {        // a soft piano-like note
-    voice(freq, t, { type: "sine", peak, attack: .02, hold: 0, release: 3.2, cutoff: 2400 });
-    voice(freq * 2, t, { type: "sine", peak: peak * .18, attack: .02, hold: 0, release: 1.6, cutoff: 3000 });
+  const VOICES = {   // how the tune sounds
+    piano:   (f, t)      => { tone(f, t, { type: "sine", peak: .075, attack: .02, release: 3.2, cutoff: 2400 });
+                              tone(f * 2, t, { type: "sine", peak: .013, attack: .02, release: 1.6, cutoff: 3000 }); },
+    bell:    (f, t)      => { tone(f, t, { type: "sine", peak: .05, attack: .005, release: 2.6, cutoff: 4000 });
+                              tone(f * 3, t, { type: "sine", peak: .012, attack: .005, release: .9, cutoff: 5000 }); },
+    strings: (f, t, len) => { tone(f, t, { type: "sawtooth", peak: .02, attack: .9, hold: len * .6, release: 1.8, cutoff: 1500, vibrato: 9 });
+                              tone(f, t, { type: "sawtooth", peak: .016, attack: 1, hold: len * .6, release: 1.8, cutoff: 1300, detune: 9 }); },
+    flute:   (f, t, len) => tone(f, t, { type: "triangle", peak: .06, attack: .25, hold: len * .55, release: 1.2, cutoff: 2600, vibrato: 7 }),
+    organ:   (f, t, len) => { tone(f, t, { type: "sine", peak: .045, attack: .3, hold: len * .7, release: 1.4, cutoff: 2000 });
+                              tone(f * 2, t, { type: "sine", peak: .016, attack: .3, hold: len * .7, release: 1.2, cutoff: 2400 }); },
+  };
+  // plays one chord of the current piece at time t; returns how long until the next one
+  function playBar(t) {
+    const P = PIECES[piece], n = P.chords.length, round = Math.floor(barNo / n), i = barNo % n, BAR = P.bar;
+    const notes = chordNotes(P.key - 12, P.chords[i]);
+    tone(hz(notes[0] - 12), t, { type: "sine", peak: .07, attack: 1.5, hold: BAR - 2, cutoff: 500 });     // low note
+    notes.forEach(m => { tone(hz(m), t, { peak: .024, hold: BAR - 2, detune: -7 }); tone(hz(m), t, { peak: .024, hold: BAR - 2, detune: 7 }); });
+    const tune = parse(P.tune[i]);
+    tune.forEach((x, k) => {
+      const len = ((tune[k + 1]?.beat ?? 8) - x.beat) * BAR / 8;
+      // second time round the tune sits an octave lower, like an echo
+      const m = step(P.key, x.s, x.sharp) + 12 * x.oct - (round ? 12 : 0);
+      VOICES[P.voice](hz(m), t + x.beat * BAR / 8 + Math.random() * .03, len);
+    });
+    if (++barNo >= n * 2) { barNo = 0; piece = (piece + 1) % PIECES.length; return BAR + 3; }   // a short pause between pieces
+    return BAR;
   }
-  function playBar(i, t) {
-    const [bass, ...chord] = SONG[i % SONG.length];
-    voice(hz(bass), t, { type: "sine", peak: .07, attack: 1.5, cutoff: 500 });
-    chord.forEach(m => { voice(hz(m), t, { peak: .028, detune: -7 }); voice(hz(m), t, { peak: .028, detune: 7 }); });
-    // the tune rests every third time round, so it breathes
-    if (Math.floor(i / SONG.length) % 3 !== 2)
-      TUNE[i % TUNE.length].forEach(([beat, m]) => m && note(hz(m), t + beat * BAR / 8 + (Math.random() * .04)));
-  }
-  function schedule() {
-    while (next < ctx.currentTime + BAR * 1.5) { playBar(bar++, next); next += BAR; }
-  }
+  function schedule() { while (next < ctx.currentTime + 12) next += playBar(next); }
   return {
     // resolves true once sound is really playing, false if the browser blocked it
     async start() {
       if (!ctx) setup();
       ctx.resume().catch(() => {});                 // must be called straight from the tap
-      for (let i = 0; i < 12 && ctx.state !== "running"; i++) await new Promise(r => setTimeout(r, 50));
+      for (let i = 0; i < 12 && ctx.state !== "running"; i++) await wait(50);
       if (ctx.state !== "running") return false;
       if (active) return true;
       active = true;
@@ -100,10 +166,11 @@ function synthPlayer() {
       clearInterval(timer);
       setTimeout(() => { if (!active) { ctx.suspend(); next = 0; } }, 1700);
     },
+    _pieces: PIECES, _parse: parse,   // for testing
   };
 }
 
-const player = B.music ? filePlayer(B.music) : synthPlayer();
+const player = B.music ? filePlayer([].concat(B.music)) : synthPlayer();
 let playing = false;
 
 const btn = document.createElement("button");
@@ -111,10 +178,42 @@ btn.type = "button"; btn.className = "music";
 btn.innerHTML = `<span class="bars" aria-hidden="true"><b></b><b></b><b></b></span>
   <svg class="note" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l12-2.5v12.5a3 3 0 1 1-2-2.83V7.1L9 8.8z"/></svg>
   <span class="lbl">Music</span>`;
-const show = () => { btn.setAttribute("aria-pressed", playing); btn.classList.toggle("on", playing);
-  btn.setAttribute("aria-label", playing ? "Turn music off" : "Turn music on"); };
-show();
 document.body.appendChild(btn);
+
+/* ---------- while the music is off, the button follows the mouse or finger ---------- */
+const F = { x: 0, y: 0, tx: 0, ty: 0, raf: 0 };
+function aim(px, py) {
+  if (playing) return;
+  const r = btn.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  if (Math.hypot(px - cx, py - cy) < 80) { F.tx = F.x; F.ty = F.y; return; }    // reaching for it: hold still
+  const hx = cx - F.x, hy = cy - F.y;                                            // where it sits when at rest
+  // settle just below and beside the pointer, always inside the screen
+  const gx = Math.min(innerWidth - r.width / 2 - 8, Math.max(r.width / 2 + 8, px + (px > innerWidth - 220 ? -90 : 90)));
+  const gy = Math.min(innerHeight - r.height / 2 - 8, Math.max(r.height / 2 + 8, py + 56));
+  F.tx = gx - hx; F.ty = gy - hy;
+  if (!F.raf) F.raf = requestAnimationFrame(glide);
+}
+function glide() {
+  F.x += (F.tx - F.x) * .1; F.y += (F.ty - F.y) * .1;
+  btn.style.transform = `translate(${F.x.toFixed(1)}px,${F.y.toFixed(1)}px)`;
+  F.raf = Math.abs(F.tx - F.x) + Math.abs(F.ty - F.y) > .5 ? requestAnimationFrame(glide) : 0;
+}
+addEventListener("pointermove", e => aim(e.clientX, e.clientY), { passive: true });
+addEventListener("pointerdown", e => { if (!btn.contains(e.target)) aim(e.clientX, e.clientY); }, { passive: true });
+function goHome() {
+  cancelAnimationFrame(F.raf); F.raf = 0;
+  if (!F.x && !F.y) return;
+  F.x = F.y = F.tx = F.ty = 0;
+  btn.style.transition = "transform .8s cubic-bezier(.3,.7,.2,1)"; btn.style.transform = "";
+  setTimeout(() => { btn.style.transition = ""; }, 850);
+}
+
+const show = () => {
+  btn.setAttribute("aria-pressed", playing); btn.classList.toggle("on", playing);
+  btn.setAttribute("aria-label", playing ? "Turn music off" : "Turn music on");
+  if (playing) goHome();
+};
+show();
 
 const EVENTS = ["pointerdown", "pointerup", "touchend", "keydown", "click"];
 const disarm = () => EVENTS.forEach(t => removeEventListener(t, onTouch, true));
@@ -128,7 +227,7 @@ btn.onclick = () => {
   remember(true); playing = true; show();           // show it on straight away; corrected if blocked
   attempt().then(ok => { if (!ok) { playing = false; show(); } });
 };
-window.Music = { begin() { if (wants()) attempt(); } };
+window.Music = { begin() { if (wants()) attempt(); }, player };
 
 // as soon as the page opens: play if the browser allows it, and otherwise on the very first touch anywhere
 if (wants()) { EVENTS.forEach(t => addEventListener(t, onTouch, true)); attempt(); }

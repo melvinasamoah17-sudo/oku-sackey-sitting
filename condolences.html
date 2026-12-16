@@ -26,7 +26,7 @@
       <p class="lead" id="lead"></p>
       <div id="done"></div>
       <div class="field"><label for="c-name">Your name, as it should appear</label><input type="text" id="c-name" maxlength="80" autocomplete="name"></div>
-      <div class="field"><label for="c-rel">How you knew her <span style="font-weight:400;color:var(--soft)">(optional)</span></label><input type="text" id="c-rel" maxlength="80" placeholder="e.g. Former pupil, neighbour, church member"></div>
+      <div id="rels"></div>
       <div class="field"><label for="c-msg">Your message</label><textarea id="c-msg"></textarea><p class="count" id="c-count"></p></div>
       <p class="err" id="c-err" role="alert"></p>
       <button class="btn wide" type="submit" id="c-go">Add my message</button>
@@ -47,6 +47,19 @@ document.title = `${C.title || "Book of condolences"}: ${fullName}`;
 $("reader").insertAdjacentHTML("afterbegin", motes());
 $("hero").innerHTML = `${candle}<p class="kicker">${esc(fullName)}</p><h1>${esc(C.title || "Book of condolences")}</h1>`;
 $("lead").textContent = C.lead || "";
+
+// one "How you knew …" box per person. Saved together in one short line, e.g. "Vida: neighbour · Patience: colleague"
+// (the sheet keeps up to 80 characters, so each answer is kept short when there are several people)
+const PEOPLE = window.Core.PEOPLE, many = PEOPLE.length > 1;
+const first = p => p.name.split(" ")[0];
+const RELMAX = many ? Math.floor((80 - PEOPLE.reduce((n, p) => n + first(p).length + 5, 0)) / PEOPLE.length) : 80;
+const opt = `<span style="font-weight:400;color:var(--soft)">(optional)</span>`;
+$("rels").innerHTML = PEOPLE.map((p, i) => `<div class="field"><label for="c-rel${i}">How you knew ${many ? esc(window.Core.nameOf(p)) : "her"} ${opt}</label>
+  <input type="text" id="c-rel${i}" class="rel" maxlength="${RELMAX}" placeholder="${["e.g. Grandchild, neighbour, church member", "e.g. Colleague, friend, schoolmate"][i % 2]}"></div>`).join("");
+const rels = () => [...document.querySelectorAll(".rel")].map(el => el.value.trim().replace(/\s+/g, " ").slice(0, RELMAX));
+const relation = () => many
+  ? rels().map((r, i) => r && `${first(PEOPLE[i])}: ${r}`).filter(Boolean).join(" · ")
+  : rels()[0];
 $("c-msg").maxLength = MAX;
 const count = () => { $("c-count").textContent = `${$("c-msg").value.length} / ${MAX}`; };
 $("c-msg").oninput = count; count();
@@ -64,18 +77,17 @@ $("write").addEventListener("submit", async e => {
   e.preventDefault();
   const v = visitor() || {};
   const name = $("c-name").value.trim().replace(/\s+/g, " ");
-  const relation = $("c-rel").value.trim().replace(/\s+/g, " ");
   const message = $("c-msg").value.trim().replace(/\n{3,}/g, "\n\n");
   const err = m => { $("c-err").textContent = m; };
   if (name.length < 2) return err("Please enter your name."), $("c-name").focus();
   if (message.length < 3) return err("Please write your message."), $("c-msg").focus();
   err("");
   $("c-go").disabled = true; $("c-go").textContent = "Adding…";
-  const rec = { type: "condolence", name, relation, message, phone: v.phone || "", at: new Date().toISOString(), funeral: `${window.Core.PEOPLE.map(p => p.name).join(" & ")} (${B.funeral.heading})` };
+  const rec = { type: "condolence", name, relation: relation(), message, phone: v.phone || "", at: new Date().toISOString(), funeral: `${window.Core.PEOPLE.map(p => p.name).join(" & ")} (${B.funeral.heading})` };
   const ok = await send(rec);
   if (!ok) queue(rec);
   list.unshift(rec); shown = Math.max(shown, 1); render(rec);
-  $("c-msg").value = ""; $("c-rel").value = ""; count();
+  $("c-msg").value = ""; document.querySelectorAll(".rel").forEach(el => el.value = ""); count();
   $("done").innerHTML = `<p class="thanks" role="status">${ok
     ? "Thank you. Your message has been added to the book of condolences."
     : "Thank you. You seem to be offline, so your message will be sent the next time you open this page."}</p>`;
