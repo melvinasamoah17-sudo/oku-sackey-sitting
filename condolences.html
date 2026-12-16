@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book of condolences</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Lato:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gathering.css">
+</head>
+<body>
+<section id="gate"></section>
+<section id="reader" class="hidden">
+  <header id="top"></header>
+  <main class="wrap">
+    <div class="hero" id="hero"></div>
+    <form class="sheet" id="write" novalidate>
+      <h2>Write a message</h2>
+      <p class="lead" id="lead"></p>
+      <div id="done"></div>
+      <div class="field"><label for="c-name">Your name, as it should appear</label><input type="text" id="c-name" maxlength="80" autocomplete="name"></div>
+      <div class="field"><label for="c-rel">How you knew her <span style="font-weight:400;color:var(--soft)">(optional)</span></label><input type="text" id="c-rel" maxlength="80" placeholder="e.g. Former pupil, neighbour, church member"></div>
+      <div class="field"><label for="c-msg">Your message</label><textarea id="c-msg"></textarea><p class="count" id="c-count"></p></div>
+      <p class="err" id="c-err" role="alert"></p>
+      <button class="btn wide" type="submit" id="c-go">Add my message</button>
+    </form>
+    <div class="section-h"><h2>Messages</h2><span id="total"></span></div>
+    <div class="msgs" id="msgs"><p class="empty">Loading messages…</p></div>
+    <button class="btn ghost more hidden" type="button" id="more">Show more messages</button>
+  </main>
+</section>
+<script src="content.js"></script>
+<script src="core.js"></script>
+<script>
+{
+const { B, D, $, esc, fullName, candle, motes, visitor, messages, msgCard, send, queue } = window.Core;
+const C = B.condolences || {}, MAX = C.maxLength || 1200, STEP = 20;
+document.title = `${C.title || "Book of condolences"}: ${fullName}`;
+$("reader").insertAdjacentHTML("afterbegin", motes());
+$("hero").innerHTML = `${candle}<p class="kicker">${esc(fullName)}</p><h1>${esc(C.title || "Book of condolences")}</h1>`;
+$("lead").textContent = C.lead || "";
+$("c-msg").maxLength = MAX;
+const count = () => { $("c-count").textContent = `${$("c-msg").value.length} / ${MAX}`; };
+$("c-msg").oninput = count; count();
+
+let list = [], shown = STEP;
+function render(newOne) {
+  $("total").textContent = `${list.length} message${list.length === 1 ? "" : "s"}`;
+  $("msgs").innerHTML = list.slice(0, shown).map(m => msgCard(m, m === newOne ? "new" : "")).join("")
+    || `<p class="empty">No messages yet. Be the first to write.</p>`;
+  $("more").classList.toggle("hidden", list.length <= shown);
+}
+$("more").onclick = () => { shown += STEP; render(); };
+
+$("write").addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = visitor() || {};
+  const name = $("c-name").value.trim().replace(/\s+/g, " ");
+  const relation = $("c-rel").value.trim().replace(/\s+/g, " ");
+  const message = $("c-msg").value.trim().replace(/\n{3,}/g, "\n\n");
+  const err = m => { $("c-err").textContent = m; };
+  if (name.length < 2) return err("Please enter your name."), $("c-name").focus();
+  if (message.length < 3) return err("Please write your message."), $("c-msg").focus();
+  err("");
+  $("c-go").disabled = true; $("c-go").textContent = "Adding…";
+  const rec = { type: "condolence", name, relation, message, phone: v.phone || "", at: new Date().toISOString(), funeral: `${window.Core.PEOPLE.map(p => p.name).join(" & ")} (${B.funeral.heading})` };
+  const ok = await send(rec);
+  if (!ok) queue(rec);
+  list.unshift(rec); shown = Math.max(shown, 1); render(rec);
+  $("c-msg").value = ""; $("c-rel").value = ""; count();
+  $("done").innerHTML = `<p class="thanks" role="status">${ok
+    ? "Thank you. Your message has been added to the book of condolences."
+    : "Thank you. You seem to be offline, so your message will be sent the next time you open this page."}</p>`;
+  $("c-go").disabled = false; $("c-go").textContent = "Add another message";
+  document.querySelector(".msg.new")?.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+window.Core.start(async () => {
+  const v = visitor();
+  if (v?.name && !$("c-name").value) $("c-name").value = v.name;
+  if (location.hash === "#write") setTimeout(() => $("c-msg").focus(), 400);
+  try { list = await messages(); render(); }
+  catch { $("msgs").innerHTML = `<p class="empty">Messages could not be loaded. Check your internet connection and refresh the page.</p>`; }
+});
+}
+</script>
+</body>
+</html>

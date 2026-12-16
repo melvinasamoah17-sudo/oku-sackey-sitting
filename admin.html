@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Family page</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Lato:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+body{background:var(--paper);color:var(--ink);color-scheme:light}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 60px}
+h1{font:600 40px/1.05 var(--serif);margin:12px 0 4px}
+.muted{color:var(--soft);margin:0 0 20px}
+.login{max-width:420px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
+.bar .btn.ghost{color:var(--red)}
+.stats{display:flex;gap:28px;flex-wrap:wrap;margin:8px 0 4px}
+.stats b{display:block;font:700 38px/1 var(--sans);color:var(--red)}
+.stats span{font-size:14px;color:var(--soft)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+td.wrapc{white-space:pre-line;min-width:260px}
+tr.off td{opacity:.45}
+th{background:var(--paper2);font-weight:700}
+td.n{color:var(--soft)}
+td .btn{min-height:36px;padding:0 12px;font-size:14px}
+input[type=search]{min-height:44px;font-size:16px;padding:8px 12px;border:1.5px solid var(--line);border-radius:4px;flex:1 1 220px}
+.note{font-size:14px;background:#fff;border-left:4px solid var(--red);padding:10px 14px;margin:14px 0}
+.msg{min-height:1.4em;color:var(--red);font-size:14px}
+.tabsw{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:18px 0 8px}
+.tabsw button{background:none;border:0;padding:12px 16px;font-weight:700;color:var(--soft);cursor:pointer;min-height:44px;margin-bottom:-2px}
+.tabsw button[aria-selected=true]{color:var(--red);border-bottom:3px solid var(--red)}
+</style>
+</head>
+<body>
+<div class="weave"></div>
+<main>
+  <h1>Family page</h1>
+  <p class="muted" id="sub">Everyone who signed the guest book, and every condolence message.</p>
+
+  <form id="login" class="login">
+    <div class="field"><label for="key">Family passcode</label><input type="password" id="key" autocomplete="current-password"></div>
+    <p class="msg" id="lmsg"></p>
+    <button class="btn" type="submit">Open</button>
+  </form>
+
+  <section id="list" class="hidden">
+    <div class="stats"><div><b id="s-all">0</b><span>signatures</span></div><div><b id="s-uniq">0</b><span>unique phone numbers</span></div><div><b id="s-today">0</b><span>signed today</span></div><div><b id="s-msgs">0</b><span>condolence messages</span></div></div>
+    <p class="msg" id="xmsg" role="status"></p>
+    <div class="tabsw" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-tab="t-vis">Guest book</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="t-con">Condolences</button>
+      <button type="button" class="btn ghost" id="x-reload" style="margin-left:auto;min-height:40px">Refresh</button>
+    </div>
+
+    <div id="t-vis">
+      <div class="bar">
+        <button class="btn" id="x-xlsx" type="button">Download Excel</button>
+        <button class="btn" id="x-pdf" type="button">Download PDF</button>
+        <button class="btn ghost" id="x-csv" type="button">Download CSV</button>
+        <button class="btn ghost" id="x-copy" type="button">Copy all phone numbers</button>
+      </div>
+      <div class="bar">
+        <input type="search" id="q" placeholder="Search names or numbers">
+        <label class="check" style="margin:0"><input type="checkbox" id="dedupe" checked> Hide repeat numbers</label>
+      </div>
+      <div class="scroll"><table><thead><tr><th>#</th><th>Name</th><th>Phone</th><th>WhatsApp</th><th>Signed</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <p class="note">“Copy all phone numbers” gives the international form (233…) that bulk SMS sites accept, one per visitor. The Excel and CSV files have both the 233… and the local 0… form; the PDF uses the 0… form.</p>
+    </div>
+
+    <div id="t-con" class="hidden">
+      <div class="bar">
+        <button class="btn" id="m-pdf" type="button">Download book of condolences (PDF)</button>
+        <button class="btn ghost" id="m-xlsx" type="button">Download Excel</button>
+      </div>
+      <div class="scroll"><table><thead><tr><th>#</th><th>Message</th><th>From</th><th>Phone</th><th>Written</th><th></th></tr></thead><tbody id="mrows"></tbody></table></div>
+      <p class="note">Messages appear on the site as soon as they are written. Press “Hide” to take one off the site (it stays in the Google Sheet), or type “no” in its Show column there. The PDF is a printable keepsake of all shown messages.</p>
+    </div>
+  </section>
+</main>
+
+<script src="content.js"></script>
+<script src="vendor/xlsx.mini.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/jspdf.plugin.autotable.min.js"></script>
+<script>
+{
+const B = window.BOOK, PEOPLE = [].concat(B.deceased), D = PEOPLE[0], $ = id => document.getElementById(id);
+if (B.look) document.documentElement.dataset.look = B.look;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KEY = "gathering:" + PEOPLE.map(p => p.name).join(" & ") + ":" + B.funeral.heading;
+const who = PEOPLE.map(p => `${p.title ? p.title + " " : ""}${p.name}`).join(" and ");
+$("sub").textContent = `${B.funeral.heading} for ${who}: everyone who signed the guest book, and every condolence message.`;
+let all = [], msgs = [];
+const passKey = () => { try { return sessionStorage.getItem(KEY + ":k") || $("key").value } catch { return $("key").value } };
+
+const local = n => String(n).startsWith("233") ? "0" + String(n).slice(3) : n;
+const when = s => { const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) };
+
+async function load(key) {
+  if (!B.saveUrl) {   // preview mode: only this device's test entries
+    try { all = JSON.parse(localStorage.getItem(KEY + ":demo")) || [] } catch { all = [] }
+    try { msgs = (JSON.parse(localStorage.getItem(KEY + ":demo-msgs")) || []).reverse().map(m => ({ ...m, show: true })) } catch { msgs = [] }
+    $("xmsg").textContent = "Preview mode: showing test entries from this device only. Connect the Google Sheet to collect from everyone.";
+    return true;
+  }
+  const r = await fetch(`${B.saveUrl}?key=${encodeURIComponent(key)}`);
+  const j = await r.json();
+  if (!j.ok) return false;
+  all = j.rows; msgs = j.condolences || [];
+  return true;
+}
+
+function view() {
+  const q = $("q").value.trim().toLowerCase();
+  const seen = new Set();
+  return all.filter(r => {
+    if ($("dedupe").checked) { if (seen.has(r.phone)) return false; seen.add(r.phone); }
+    return !q || `${r.name} ${r.phone} ${r.whatsapp} ${local(r.phone)}`.toLowerCase().includes(q);
+  });
+}
+function render() {
+  const v = view(), today = new Date().toDateString();
+  $("s-all").textContent = all.length;
+  $("s-uniq").textContent = new Set(all.map(r => r.phone)).size;
+  $("s-today").textContent = all.filter(r => new Date(r.at).toDateString() === today).length;
+  $("s-msgs").textContent = msgs.length;
+  $("rows").innerHTML = v.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${esc(r.name)}</td><td>${esc(local(r.phone))}</td><td>${esc(local(r.whatsapp))}</td><td class="n">${esc(when(r.at))}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="n">No signatures yet.</td></tr>`;
+  $("mrows").innerHTML = msgs.map((m, i) => `<tr class="${m.show ? "" : "off"}"><td class="n">${i + 1}</td><td class="wrapc">${esc(m.message)}</td>
+    <td>${esc(m.name)}${m.relation ? `<br><span class="n">${esc(m.relation)}</span>` : ""}</td><td>${esc(local(m.phone || ""))}</td><td class="n">${esc(when(m.at))}</td>
+    <td>${m.row ? `<button type="button" class="btn ghost" data-row="${m.row}" data-show="${m.show ? "no" : "yes"}">${m.show ? "Hide" : "Show again"}</button>` : ""}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="n">No messages yet.</td></tr>`;
+}
+$("q").oninput = render; $("dedupe").onchange = render;
+
+document.querySelector(".tabsw").addEventListener("click", e => {
+  const t = e.target.closest("[data-tab]"); if (!t) return;
+  for (const b of document.querySelectorAll("[data-tab]")) {
+    const on = b === t; b.setAttribute("aria-selected", on); $(b.dataset.tab).classList.toggle("hidden", !on);
+  }
+});
+$("mrows").addEventListener("click", async e => {
+  const b = e.target.closest("[data-row]"); if (!b) return;
+  b.disabled = true; $("xmsg").textContent = "Saving…";
+  try {
+    await fetch(`${B.saveUrl}?key=${encodeURIComponent(passKey())}&action=show&row=${b.dataset.row}&show=${b.dataset.show}`);
+    await load(passKey()); render();
+    $("xmsg").textContent = b.dataset.show === "no" ? "Message hidden from the site." : "Message shown on the site again.";
+  } catch { $("xmsg").textContent = "Could not save. Check the internet connection and try again."; b.disabled = false; }
+});
+
+$("login").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("lmsg").textContent = "Loading…";
+  try {
+    if (!(await load($("key").value))) { $("lmsg").textContent = "That passcode is not right."; return; }
+    try { sessionStorage.setItem(KEY + ":k", $("key").value) } catch {}
+    $("login").classList.add("hidden"); $("list").classList.remove("hidden"); render();
+  } catch { $("lmsg").textContent = "Could not reach the list. Check the internet connection and try again."; }
+});
+$("x-reload").onclick = async () => { $("xmsg").textContent = "Refreshing…"; try { await load(passKey()); render(); $("xmsg").textContent = "Up to date." } catch { $("xmsg").textContent = "Could not refresh." } };
+
+const stamp = () => new Date().toLocaleDateString("en-CA");
+const fileBase = kind => `${D.name.replace(/[^\w]+/g, "-")}-${kind}-${stamp()}`;
+function save(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  $("xmsg").textContent = `Saved ${name}`;
+}
+const xlsx = (rows, cols, sheet, name) => {
+  const ws = XLSX.utils.json_to_sheet(rows); ws["!cols"] = cols;
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, sheet);
+  save(new Blob([XLSX.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
+};
+const table = () => view().map((r, i) => ({ "#": i + 1, Name: r.name, "Phone (233)": r.phone, "Phone (0…)": local(r.phone), "WhatsApp (233)": r.whatsapp, "WhatsApp (0…)": local(r.whatsapp), Signed: when(r.at) }));
+
+$("x-csv").onclick = () => {
+  const rows = table(); if (!rows.length) return;
+  const cols = Object.keys(rows[0]);
+  const cell = v => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = [cols.map(cell).join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\r\n");
+  save(new Blob(["﻿" + csv], { type: "text/csv" }), fileBase("visitors") + ".csv");
+};
+$("x-xlsx").onclick = () => {
+  const rows = table(); if (!rows.length) return;
+  xlsx(rows, [{ wch: 5 }, { wch: 30 }, { wch: 15 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 20 }], "Visitors", fileBase("visitors") + ".xlsx");
+};
+$("x-pdf").onclick = () => {
+  const rows = table(); if (!rows.length) return;
+  const doc = new jspdf.jsPDF({ unit: "pt", format: "a4" });
+  doc.setFont("times", "bold"); doc.setFontSize(18);
+  doc.text(`Guest book: ${who}`, 40, 50);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  doc.text(`${B.funeral.heading} · ${rows.length} visitors · exported ${new Date().toLocaleString("en-GB")}`, 40, 68);
+  doc.autoTable({ startY: 84, head: [["#", "Name", "Phone", "WhatsApp", "Signed"]],
+    body: rows.map(r => [r["#"], r.Name, r["Phone (0…)"], r["WhatsApp (0…)"], r.Signed]),
+    styles: { fontSize: 9 }, headStyles: { fillColor: [163, 22, 31] } });
+  save(doc.output("blob"), fileBase("visitors") + ".pdf");
+};
+$("x-copy").onclick = async () => {
+  const nums = [...new Set(view().map(r => r.phone))].join(", ");
+  try { await navigator.clipboard.writeText(nums); $("xmsg").textContent = `Copied ${nums.split(", ").length} numbers. Paste them into the bulk SMS site.`; }
+  catch { $("xmsg").textContent = "Copying was blocked. Use Download CSV instead."; }
+};
+
+$("m-xlsx").onclick = () => {
+  if (!msgs.length) return;
+  xlsx(msgs.map((m, i) => ({ "#": i + 1, Name: m.name, Relation: m.relation || "", Message: m.message, "Phone (0…)": local(m.phone || ""), Written: when(m.at), Shown: m.show ? "yes" : "no" })),
+    [{ wch: 5 }, { wch: 26 }, { wch: 24 }, { wch: 80 }, { wch: 13 }, { wch: 20 }, { wch: 7 }], "Condolences", fileBase("condolences") + ".xlsx");
+};
+$("m-pdf").onclick = () => {
+  const list = msgs.filter(m => m.show).slice().reverse();   // oldest first, like a signed book
+  if (!list.length) return;
+  const doc = new jspdf.jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 56, TW = W - M * 2;
+  doc.setFont("times", "bold"); doc.setFontSize(24);
+  doc.text(B.condolences?.title || "Book of condolences", W / 2, 90, { align: "center" });
+  doc.setFontSize(16); doc.text(who, W / 2, 116, { align: "center" });
+  doc.setFont("times", "normal"); doc.setFontSize(11);
+  doc.text(`${B.funeral.heading} · ${list.length} messages`, W / 2, 136, { align: "center" });
+  doc.setDrawColor(163, 22, 31); doc.setLineWidth(1.5); doc.line(M, 152, W - M, 152);
+  let y = 184;
+  for (const m of list) {
+    doc.setFont("times", "normal"); doc.setFontSize(12);
+    const lines = doc.splitTextToSize(m.message, TW);
+    const need = lines.length * 16 + 40;
+    if (y + need > H - 50) { doc.addPage(); y = 64; }
+    doc.text(lines, M, y); y += lines.length * 16 + 4;
+    doc.setFont("times", "bold"); doc.setFontSize(11);
+    doc.text(`${m.name}${m.relation ? ", " + m.relation : ""}`, W - M, y, { align: "right" });
+    doc.setFont("times", "italic"); doc.setFontSize(9); doc.setTextColor(110);
+    doc.text(when(m.at), W - M, y + 13, { align: "right" }); doc.setTextColor(0);
+    y += 26; doc.setDrawColor(221, 211, 196); doc.setLineWidth(.5); doc.line(M + TW / 3, y, W - M - TW / 3, y); y += 26;
+  }
+  save(doc.output("blob"), fileBase("condolences") + ".pdf");
+};
+
+if (!B.saveUrl) { $("key").closest(".field").classList.add("hidden"); $("lmsg").textContent = "Preview mode: no passcode needed yet."; }
+}
+</script>
+</body>
+</html>

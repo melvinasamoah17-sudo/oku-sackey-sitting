@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gathering</title>
+<meta name="claude:search" content="A website for a memorial gathering. Visitors sign a guest book with their name and phone numbers, then see the gathering details (date, venue, programme, directions) and can write messages in an online book of condolences. Dark backdrop with red, black and white woven borders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Lato:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gathering.css">
+</head>
+<body>
+<section id="gate"></section>
+<section id="reader" class="hidden">
+  <header id="top"></header>
+  <main class="wrap">
+    <div class="hero" id="hero"></div>
+    <section class="sheet" id="info"></section>
+    <section class="sheet" id="prog"></section>
+    <div id="latest"></div>
+  </main>
+</section>
+<script src="content.js"></script>
+<script src="core.js"></script>
+<script>
+{
+const { B, $, esc, fullName, memorial, motes, visitor, messages, msgCard } = window.Core;
+document.title = `${B.funeral.heading}: ${fullName}`;
+$("reader").insertAdjacentHTML("afterbegin", motes());
+
+$("hero").innerHTML = memorial();
+
+$("info").innerHTML = `<h2 id="hi">${esc(B.funeral.heading)}</h2>
+  ${(B.intro || []).map(p => `<p>${esc(p)}</p>`).join("")}
+  <div class="when"><div><b>When</b><span>${esc(B.funeral.dates)}</span></div><div><b>Where</b><span>${esc(B.funeral.venue)}</span></div></div>
+  ${(B.details || []).length ? `<dl class="facts">${B.details.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
+  <div class="row">${B.mapLink ? `<a class="btn ghost" href="${esc(B.mapLink)}" target="_blank" rel="noopener">Directions</a>` : ""}
+    <a class="btn" href="condolences.html#write">Write a condolence message</a></div>`;
+
+$("prog").innerHTML = (B.programme || []).length
+  ? `<h2>Programme</h2><ol class="order">${B.programme.map(([t, w]) => `<li><b>${esc(t)}</b><span>${esc(w)}</span></li>`).join("")}</ol>`
+  : "";
+if (!$("prog").innerHTML) $("prog").remove();
+
+window.Core.start(async first => {
+  const v = visitor();
+  if (first && v?.name) $("hi").textContent = `Thank you for signing, ${v.name.split(" ")[0]}`;
+  try {
+    const list = await messages();
+    $("latest").innerHTML = `<div class="section-h"><h2>${esc(B.condolences.title)}</h2><span>${list.length} message${list.length === 1 ? "" : "s"}</span></div>
+      <div class="msgs">${list.slice(0, 3).map(m => msgCard(m)).join("") || `<p class="empty">No messages yet. Be the first to write.</p>`}</div>
+      <a class="btn more" href="condolences.html">${list.length > 3 ? "Read all messages and write yours" : "Write a message"}</a>`;
+  } catch { $("latest").innerHTML = ""; }
+});
+}
+</script>
+</body>
+</html>
