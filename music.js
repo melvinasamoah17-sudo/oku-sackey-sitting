@@ -72,7 +72,7 @@ const PIECES = [
 ];
 
 function synthPlayer() {
-  let ctx, out, wet, timer, next = 0, active = false;
+  let ctx, out, verb, bus, timer, next = 0, active = false;
   let piece = Math.floor(Math.random() * PIECES.length), barNo = 0;   // each guest starts on a different piece
   const MINOR = [0, 2, 3, 5, 7, 8, 10];
   const hz = m => 440 * 2 ** ((m - 69) / 12);
@@ -88,15 +88,24 @@ function synthPlayer() {
   }).filter(Boolean);
 
   function setup() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { ctx = new AC({ latencyHint: "playback" }) } catch { ctx = new AC() }   // bigger sound buffer = no crackles on phones
     out = ctx.createGain(); out.gain.value = 0;
+    // a gentle leveller (slow to react, so it never squashes or crackles the low notes)
     const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 3; comp.attack.value = .05; comp.release.value = .4;
     out.connect(comp).connect(ctx.destination);
-    const len = ctx.sampleRate * 4.5, imp = ctx.createBuffer(2, len, ctx.sampleRate);   // a hall-like echo
-    for (let c = 0; c < 2; c++) { const d = imp.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
-    const verb = ctx.createConvolver(); verb.buffer = imp;
-    wet = ctx.createGain(); wet.gain.value = .55;
-    wet.connect(verb).connect(out);
+    const len = Math.floor(ctx.sampleRate * 3), imp = ctx.createBuffer(2, len, ctx.sampleRate);   // a hall-like echo
+    for (let c = 0; c < 2; c++) { const d = imp.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6 * .5; }
+    verb = ctx.createConvolver(); verb.buffer = imp;
+    verb.connect(out);
+  }
+  // every play gets its own path to the speakers, so notes queued before a stop can be cut off cleanly
+  // (otherwise turning the music off and on again played two sets of notes on top of each other)
+  function newBus() {
+    const dry = ctx.createGain(), wet = ctx.createGain();
+    wet.gain.value = .5; dry.connect(out); wet.connect(verb);
+    return { dry, wet };
   }
   function tone(freq, t, { type = "triangle", peak = .05, attack = 2, hold = 0, release = 3, cutoff = 1100, detune = 0, vibrato = 0 }) {
     const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = t + attack + hold + release + .1;
@@ -108,14 +117,14 @@ function synthPlayer() {
     g.gain.linearRampToValueAtTime(peak, t + attack);
     g.gain.setValueAtTime(peak, t + attack + hold);
     g.gain.exponentialRampToValueAtTime(.0001, t + attack + hold + release);
-    o.connect(f).connect(g); g.connect(out); g.connect(wet);
+    o.connect(f).connect(g); g.connect(bus.dry); g.connect(bus.wet);
     o.start(t); o.stop(end);
   }
   const VOICES = {   // how the tune sounds
     piano:   (f, t)      => { tone(f, t, { type: "sine", peak: .075, attack: .02, release: 3.2, cutoff: 2400 });
                               tone(f * 2, t, { type: "sine", peak: .013, attack: .02, release: 1.6, cutoff: 3000 }); },
-    bell:    (f, t)      => { tone(f, t, { type: "sine", peak: .05, attack: .005, release: 2.6, cutoff: 4000 });
-                              tone(f * 3, t, { type: "sine", peak: .012, attack: .005, release: .9, cutoff: 5000 }); },
+    bell:    (f, t)      => { tone(f, t, { type: "sine", peak: .05, attack: .012, release: 2.6, cutoff: 4000 });
+                              tone(f * 3, t, { type: "sine", peak: .012, attack: .012, release: .9, cutoff: 5000 }); },
     strings: (f, t, len) => { tone(f, t, { type: "sawtooth", peak: .02, attack: .9, hold: len * .6, release: 1.8, cutoff: 1500, vibrato: 9 });
                               tone(f, t, { type: "sawtooth", peak: .016, attack: 1, hold: len * .6, release: 1.8, cutoff: 1300, detune: 9 }); },
     flute:   (f, t, len) => tone(f, t, { type: "triangle", peak: .06, attack: .25, hold: len * .55, release: 1.2, cutoff: 2600, vibrato: 7 }),
@@ -138,7 +147,12 @@ function synthPlayer() {
     if (++barNo >= n * 2) { barNo = 0; piece = (piece + 1) % PIECES.length; return BAR + 3; }   // a short pause between pieces
     return BAR;
   }
-  function schedule() { while (next < ctx.currentTime + 12) next += playBar(next); }
+  function schedule() {
+    // if the phone or a background tab paused the timer, skip what was missed instead of
+    // playing all the missed notes at once (that burst was the loud glitch)
+    if (next < ctx.currentTime + .05) next = ctx.currentTime + .1;
+    while (next < ctx.currentTime + 6) next += playBar(next);
+  }
   return {
     // resolves true once sound is really playing, false if the browser blocked it
     async start() {
@@ -148,11 +162,11 @@ function synthPlayer() {
       if (ctx.state !== "running") return false;
       if (active) return true;
       active = true;
+      bus = newBus(); next = 0;
       const now = ctx.currentTime;
       out.gain.cancelScheduledValues(now);
       out.gain.setValueAtTime(out.gain.value, now);
-      out.gain.linearRampToValueAtTime(.9, now + 3);
-      if (next < now) next = now + .1;
+      out.gain.linearRampToValueAtTime(1, now + 3);
       schedule(); clearInterval(timer); timer = setInterval(schedule, 1000);
       return true;
     },
@@ -164,7 +178,8 @@ function synthPlayer() {
       out.gain.setValueAtTime(out.gain.value, now);
       out.gain.linearRampToValueAtTime(0, now + 1.5);
       clearInterval(timer);
-      setTimeout(() => { if (!active) { ctx.suspend(); next = 0; } }, 1700);
+      const old = bus;
+      setTimeout(() => { old.dry.disconnect(); old.wet.disconnect(); if (!active) ctx.suspend(); }, 1700);
     },
     _pieces: PIECES, _parse: parse,   // for testing
   };
